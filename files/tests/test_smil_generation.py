@@ -1,8 +1,10 @@
 import os
+import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
 from unittest.mock import patch
 
+from django.conf import settings
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
@@ -88,3 +90,20 @@ class SmilGenerationTests(TestCase):
         with patch("files.models.os.path.getsize", return_value=1000):
             generate_smil(self.media)
         self.assertEqual(self.videos()[0].get("src"), "/encoded/1/a&b.mp4")
+
+    def test_includes_real_dimensions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "v.mp4")
+            cmd = [settings.FFMPEG_COMMAND, "-v", "error", "-f", "lavfi", "-i", "testsrc=size=426x240:rate=10", "-t", "1", "-pix_fmt", "yuv420p", path]
+            subprocess.run(cmd, check=True)
+            with open(path, "rb") as f:
+                content = f.read()
+        encoding = Encoding.objects.get(pk=self.encodings[240].pk)
+        encoding.status = "success"
+        encoding.media_file.save("video.mp4", ContentFile(content))
+        video = self.videos()[0]
+        self.assertEqual((video.get("width"), video.get("height")), ("426", "240"))
+
+    def test_dimensions_are_omitted_when_unreadable(self):
+        self.finish(240, 1000)
+        self.assertNotIn("width", self.videos()[0].attrib)

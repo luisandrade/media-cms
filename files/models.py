@@ -4,6 +4,7 @@ import logging
 import os
 import random
 import re
+import subprocess
 import tempfile
 import uuid
 from xml.sax.saxutils import quoteattr
@@ -1627,6 +1628,18 @@ def smil_bitrate(encoding, duration):
     return int(encoding.profile.resolution) * 1000
 
 
+def video_dimensions(path):
+    """(ancho, alto) del video, o None si no se puede leer."""
+    cmd = [settings.FFPROBE_COMMAND, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "json", path]
+    try:
+        result = subprocess.run(cmd, capture_output=True, timeout=30, check=True)
+        stream = json.loads(result.stdout)["streams"][0]
+        return int(stream["width"]), int(stream["height"])
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError) as e:
+        logger.warning(f"No se pudo leer la resolución de {path}: {e}")
+        return None
+
+
 def generate_smil(media_instance):
     """
     Genera el SMIL con los MP4 listos de media_instance. Se puede llamar varias
@@ -1652,7 +1665,10 @@ def generate_smil(media_instance):
             except (OSError, TypeError, ValueError) as e:
                 logger.error(f"Error al procesar encoding {encoding.id}: {e}")
                 continue
-            videos.append(f'      <video src={quoteattr("/encoded/" + relative_path)} system-bitrate="{bitrate}"/>\n')
+            # Con ancho y alto, Wowza informa la resolución y el reproductor muestra "720p" en vez de kbps.
+            dimensions = video_dimensions(encoding.media_file.path)
+            size_attrs = f' width="{dimensions[0]}" height="{dimensions[1]}"' if dimensions else ""
+            videos.append(f'      <video src={quoteattr("/encoded/" + relative_path)} system-bitrate="{bitrate}"{size_attrs}/>\n')
 
         if not videos:
             logger.warning(f"No se encontraron encodings válidos para {media.friendly_token}")
