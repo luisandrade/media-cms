@@ -6,6 +6,7 @@ import random
 import re
 import tempfile
 import uuid
+from xml.sax.saxutils import quoteattr
 
 import m3u8
 from django.conf import settings
@@ -13,7 +14,7 @@ from django.contrib.postgres.indexes import GinIndex
 from django.contrib.postgres.search import SearchVectorField
 from django.core.exceptions import ValidationError
 from django.core.files import File
-from django.db import connection, models
+from django.db import connection, models, transaction
 from django.db.models.signals import m2m_changed, post_delete, post_save, pre_delete
 from django.dispatch import receiver
 from django.urls import reverse
@@ -642,6 +643,14 @@ class Media(models.Model):
         whether it has failed or succeeded
         """
 
+        if encoding and action == "add" and encoding.status == "success" and not encoding.chunk and encoding.profile.extension == "mp4":
+            # El SMIL debe existir antes de marcar el video como listo. Se
+            # regenera con cada calidad, sin esperar a las que faltan.
+            try:
+                generate_smil(self)
+            except OSError:
+                logger.exception("No se pudo generar el SMIL de %s", self.friendly_token)
+
         self.set_encoding_status()
 
         # set a preview url
@@ -673,13 +682,16 @@ class Media(models.Model):
     def set_encoding_status(self):
         """Set encoding_status for videos
         Set success if at least one mp4 or webm exists
+        An mp4 is playable only once its SMIL exists
         """
         mp4_statuses = set(encoding.status for encoding in self.encodings.filter(profile__extension="mp4", chunk=False))
         webm_statuses = set(encoding.status for encoding in self.encodings.filter(profile__extension="webm", chunk=False))
 
         if not mp4_statuses and not webm_statuses:
             encoding_status = "pending"
-        elif "success" in mp4_statuses or "success" in webm_statuses:
+        elif "success" in mp4_statuses:
+            encoding_status = "success" if os.path.exists(smil_file_path(self)) else "waiting_smil"
+        elif "success" in webm_statuses:
             encoding_status = "success"
         elif "running" in mp4_statuses or "running" in webm_statuses:
             encoding_status = "running"
@@ -1602,53 +1614,64 @@ class Comment(MPTTModel):
     def media_url(self):
         return self.get_absolute_url()
 
+def smil_file_path(media_instance):
+    return os.path.join(settings.MEDIA_ROOT, f"{media_instance.friendly_token}.smil")
+
+
+def smil_bitrate(encoding, duration):
+    """Bitrate promedio real en bps; si no se puede medir, lo estima por resolución."""
+    if duration:
+        size = os.path.getsize(encoding.media_file.path)
+        if size:
+            return int(size * 8 / duration)
+    return int(encoding.profile.resolution) * 1000
+
+
 def generate_smil(media_instance):
     """
-    Genera un archivo SMIL con los paths de los videos MP4 listos para el media_instance.
+    Genera el SMIL con los MP4 listos de media_instance. Se puede llamar varias
+    veces: cada llamada lo reescribe con las calidades disponibles.
     """
-    logger = logging.getLogger(__name__)
-    logger.info(f"Generando SMIL para: {media_instance.friendly_token}")
+    smil_path = smil_file_path(media_instance)
 
-    # Filtrar encodings que tienen un archivo asociado en media_file
-    mp4_encodings = Encoding.objects.filter(
-        media=media_instance,
-        profile__extension="mp4",
-        status="success",
-        chunk=False
-    ).exclude(media_file="")  # Excluir encodings sin archivo asociado
+    # El bloqueo evita que dos workers que terminan a la vez se pisen el archivo.
+    with transaction.atomic():
+        media = Media.objects.select_for_update().get(pk=media_instance.pk)
+        mp4_encodings = (
+            Encoding.objects.filter(media=media, profile__extension="mp4", status="success", chunk=False)
+            .exclude(media_file="")
+            .select_related("profile")
+            .order_by("profile__resolution", "id")
+        )
 
-    logger.info(f"Encodings encontrados para {media_instance.friendly_token}: {mp4_encodings.count()}")
+        videos = []
+        for encoding in mp4_encodings:
+            try:
+                relative_path = encoding.media_file.path.split("/media_files/encoded/", 1)[-1]
+                bitrate = smil_bitrate(encoding, media.duration)
+            except (OSError, TypeError, ValueError) as e:
+                logger.error(f"Error al procesar encoding {encoding.id}: {e}")
+                continue
+            videos.append(f'      <video src={quoteattr("/encoded/" + relative_path)} system-bitrate="{bitrate}"/>\n')
 
-    if not mp4_encodings.exists():
-        logger.warning(f"No se encontraron encodings válidos para {media_instance.friendly_token}")
-        return None
+        if not videos:
+            logger.warning(f"No se encontraron encodings válidos para {media.friendly_token}")
+            return None
 
-    smil_dir = settings.MEDIA_ROOT  # Cambiar el directorio de salida si es necesario
-    os.makedirs(smil_dir, exist_ok=True)
-
-    # Definir el path del archivo SMIL
-    smil_path = os.path.join(smil_dir, f"{media_instance.friendly_token}.smil")
-
-    # Construir el contenido del archivo SMIL
-    smil_content = '<?xml version="1.0" encoding="UTF-8"?>\n<smil>\n  <body>\n    <switch>\n'
-    for encoding in mp4_encodings:
+        # Reemplazo atómico: Wowza nunca lee un SMIL a medio escribir.
+        temp_path = f"{smil_path}.{uuid.uuid4().hex}.tmp"
         try:
-            path = encoding.media_file.path
-            relative_path = path.split('/media_files/encoded/', 1)[-1]  # Extraer la parte después de '/media_files/encoded/'
-            resolution = int(encoding.profile.resolution) * 1000  # Convertir resolución a formato esperado
-            smil_content += f'      <video src="/encoded/{relative_path}" system-bitrate="{resolution}"/>\n'
-        except (ValueError, AttributeError) as e:
-            logger.error(f"Error al procesar encoding {encoding.id}: {e}")
-            continue
-    smil_content += '    </switch>\n  </body>\n</smil>\n'
+            with open(temp_path, "w", encoding="utf-8") as smil_file:
+                smil_file.write('<?xml version="1.0" encoding="UTF-8"?>\n<smil>\n  <body>\n    <switch>\n')
+                smil_file.writelines(videos)
+                smil_file.write("    </switch>\n  </body>\n</smil>\n")
+            os.replace(temp_path, smil_path)
+        finally:
+            if os.path.exists(temp_path):
+                os.remove(temp_path)
 
-    # Guardar el archivo SMIL
-    with open(smil_path, "w") as smil_file:
-        smil_file.write(smil_content)
+    logger.info(f"SMIL de {media.friendly_token} generado con {len(videos)} calidades: {smil_path}")
 
-    logger.info(f"Archivo SMIL generado en: {smil_path}")
-
-    # Actualizar el estado del Media a "success"
     media_instance.encoding_status = "success"
     media_instance.save(update_fields=["encoding_status"])
 
@@ -1883,14 +1906,6 @@ def encoding_file_save(sender, instance, created, **kwargs):
     else:
         if instance.status in ["fail", "success"]:
             instance.media.post_encode_actions(encoding=instance, action="add")
-
-        encodings = set([encoding.status for encoding in Encoding.objects.filter(media=instance.media)])
-        if ("running" in encodings) or ("pending" in encodings):
-            return
-
-        if instance.status == "success" and not instance.chunk and instance.profile.extension == "mp4":
-            # Cuando se guarda un mp4 exitoso, intenta generar el SMIL
-            generate_smil(instance.media)
 
 
 @receiver(post_delete, sender=Encoding)
