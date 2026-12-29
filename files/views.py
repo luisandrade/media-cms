@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 from functools import wraps
 import logging
+import time
 from urllib.parse import parse_qsl, urlparse
 
 from django.conf import settings
@@ -451,6 +452,34 @@ def _build_local_vod_playback_urls(media):
     return {}
 
 
+def _build_wowza_vod_playback_entry(friendly_token, vod_host):
+    vod_template = getattr(
+        settings,
+        "WOWZA_VOD_SMIL_PATH_TEMPLATE",
+        "mediavms-development/smil:{media_id}.smil/playlist.m3u8",
+    )
+    vod_path = vod_template.format(media_id=friendly_token)
+    url = f"https://{vod_host}/{vod_path}"
+
+    if not getattr(settings, "WOWZA_VOD_SECURE_TOKEN_ENABLED", False):
+        return {"url": url, "token": None}
+
+    secret = getattr(settings, "WOWZA_VOD_SECRET", "")
+    if not secret:
+        logger.error("WOWZA_VOD_SECURE_TOKEN_ENABLED is on but WOWZA_VOD_SECRET is empty; VOD URL left unsigned")
+        return {"url": url, "token": None}
+
+    # Wowza calcula el hash sobre "app/stream", sin el nombre del playlist.
+    token = generate_wowza_token(
+        vod_path.rsplit("/", 1)[0],
+        secret,
+        token_name=getattr(settings, "WOWZA_TOKEN_NAME", "wowzatoken"),
+        start=0,
+        end=int(time.time()) + int(getattr(settings, "WOWZA_SECURE_TOKEN_TTL_SECONDS", 86400)),
+    )
+    return {"url": f"{url}?{token}", "token": token}
+
+
 def _should_use_local_vod_playback():
     return bool(getattr(settings, "VIDEO_PLAYBACK_USE_LOCAL_URLS", False)) and not bool(
         getattr(settings, "CDN_BALANCER_ENABLED", True)
@@ -556,16 +585,7 @@ def embed_media(request):
         if _should_use_local_vod_playback():
             playback_urls = _build_local_vod_playback_urls(media)
         else:
-            vod_template = getattr(
-                settings,
-                "WOWZA_VOD_SMIL_PATH_TEMPLATE",
-                "mediavms-development/smil:{media_id}.smil/playlist.m3u8",
-            )
-            vod_path = vod_template.format(media_id=friendly_token)
-            playback_urls["vod"] = {
-                "url": f"https://{vod_host}/{vod_path}",
-                "token": None,
-            }
+            playback_urls["vod"] = _build_wowza_vod_playback_entry(friendly_token, vod_host)
 
     playback_debug = None
     if balancer_debug:
@@ -836,16 +856,7 @@ def view_media(request):
         if _should_use_local_vod_playback():
             playback_urls = _build_local_vod_playback_urls(media)
         else:
-            vod_template = getattr(
-                settings,
-                "WOWZA_VOD_SMIL_PATH_TEMPLATE",
-                "mediavms-development/smil:{media_id}.smil/playlist.m3u8",
-            )
-            vod_path = vod_template.format(media_id=friendly_token)
-            playback_urls["vod"] = {
-                "url": f"https://{vod_host}/{vod_path}",
-                "token": None,
-            }
+            playback_urls["vod"] = _build_wowza_vod_playback_entry(friendly_token, vod_host)
 
     playback_debug = None
     if balancer_debug:

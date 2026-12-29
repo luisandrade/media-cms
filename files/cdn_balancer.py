@@ -121,7 +121,8 @@ _VTR_ASNS = {22047, 19632}
 
 def _default_hosts() -> BalancedHosts:
     host_default = getattr(settings, "WOWZA_HOST_DEFAULT", "scl.edge.grupoz.cl")
-    return BalancedHosts(vod_host=host_default, live_host=host_default, decision="default")
+    vod_host = getattr(settings, "WOWZA_VOD_HOST", "") or host_default
+    return BalancedHosts(vod_host=vod_host, live_host=host_default, decision="default")
 
 
 def _fallback_hosts(reason: str, *, client_ip: str | None = None) -> BalancedHosts:

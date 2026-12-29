@@ -233,6 +233,10 @@ if not os.path.exists(CDN_BALANCER_ASN_DB_PATH):
 
 # Defaults/fallbacks Wowza
 WOWZA_HOST_DEFAULT = os.getenv("WOWZA_HOST_DEFAULT", "scl.edge.grupoz.cl")
+# Host propio para VOD. Vacío = usa WOWZA_HOST_DEFAULT (no afecta al vivo).
+WOWZA_VOD_HOST = os.getenv("WOWZA_VOD_HOST", "")
+# Firma las URLs VOD con SecureToken v2 usando WOWZA_VOD_SECRET.
+WOWZA_VOD_SECURE_TOKEN_ENABLED = os.getenv("WOWZA_VOD_SECURE_TOKEN_ENABLED", "false").lower() in ("1", "true", "yes", "on")
 WOWZA_TOKEN_NAME = os.getenv("WOWZA_TOKEN_NAME", "wowzatoken")
 WOWZA_SECURE_TOKEN_ENABLED = os.getenv("WOWZA_SECURE_TOKEN_ENABLED", "true").lower() in ("1", "true", "yes", "on")
 WOWZA_SECURE_TOKEN_HASH_ALGORITHM = os.getenv("WOWZA_SECURE_TOKEN_HASH_ALGORITHM", "SHA-256")

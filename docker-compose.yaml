@@ -40,6 +40,11 @@ services:
       ENABLE_CELERY_SHORT: 'no'
       ENABLE_CELERY_LONG: 'no'
       ENABLE_MIGRATIONS: 'no'
+      WOWZA_VOD_HOST: 'saval.grupoz.cl'
+      WOWZA_VOD_SMIL_PATH_TEMPLATE: 'savalvms-vod/smil:{media_id}.smil/playlist.m3u8'
+      WOWZA_VOD_SECURE_TOKEN_ENABLED: 'true'
+      # Definir en .env (no se versiona)
+      WOWZA_VOD_SECRET: ${WOWZA_VOD_SECRET:-}
     depends_on:
       migrations:
         condition: service_completed_successfully
