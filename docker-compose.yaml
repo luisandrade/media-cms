@@ -40,10 +40,15 @@ services:
       ENABLE_CELERY_SHORT: 'no'
       ENABLE_CELERY_LONG: 'no'
       ENABLE_MIGRATIONS: 'no'
+      # Wowza Saval: API, vivo (transmisión y reproducción) y grabaciones
+      WOWZA_HOST_DEFAULT: 'saval.grupoz.cl'
+      WOWZA_ADMIN_USERNAME: 'grupoz'
+      WOWZA_STREAMING_FILE_DIRECTORY: '/mediavms/savalvms/live_record'
       WOWZA_VOD_HOST: 'saval.grupoz.cl'
       WOWZA_VOD_SMIL_PATH_TEMPLATE: 'savalvms-vod/smil:{media_id}.smil/playlist.m3u8'
       WOWZA_VOD_SECURE_TOKEN_ENABLED: 'true'
       # Definir en .env (no se versiona)
+      WOWZA_ADMIN_PASSWORD: ${WOWZA_ADMIN_PASSWORD:-}
       WOWZA_VOD_SECRET: ${WOWZA_VOD_SECRET:-}
     depends_on:
       migrations:
