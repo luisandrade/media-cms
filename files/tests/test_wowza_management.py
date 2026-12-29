@@ -1033,41 +1033,41 @@ class WowzaManagementTests(TestCase):
 
         self.assertEqual(hls_playlist_is_live("https://scl.edge.grupoz.cl/app/live/playlist.m3u8"), False)
 
-    def test_wowza_client_continues_when_application_already_exists(self):
+    def test_wowza_client_never_modifies_an_existing_application(self):
         client = WowzaClient(base_url="http://wowza.test", username="u", password="p")
-        with patch.object(client, "request") as request:
-            request.side_effect = [
-                WowzaAPIError("conflict", status_code=409, data={"code": "409"}),
-                {"updated": True},
-                {"advanced": True},
-                {"stream_recorder": True},
-                {"push_publish_map_entry": True},
-                {"publisher": True},
-            ]
+        with patch.object(client, "request", side_effect=WowzaAPIError("conflict", status_code=409)) as request:
+            with self.assertRaises(WowzaAPIError) as ctx:
+                client.create_live_application(name="eventoz11", storage_user_id=1, publish_password="x")
 
-            response = client.create_live_application(
-                name="eventoz11",
-                storage_user_id=1,
-                schedule_id="schedule11",
-                publish_username="eventoz11",
-                publish_password="SecurePass1234567890",
-            )
+        self.assertEqual(ctx.exception.status_code, 409)
+        self.assertIn("Ya existe", str(ctx.exception))
+        request.assert_called_once()
+        self.assertEqual(request.call_args[0][:2], ("POST", "applications"))
 
-        self.assertEqual(response["success"], True)
-        self.assertEqual(response["application"]["message"], "La aplicación ya existía en Wowza y fue actualizada.")
-        self.assertEqual(response["application"]["updated"], {"updated": True})
-        self.assertEqual(response["stream_recorder"], {"stream_recorder": True})
-        self.assertEqual(response["push_publish_map_entry"], {"push_publish_map_entry": True})
-        self.assertEqual(request.call_count, 6)
-        self.assertEqual(request.call_args_list[1][0][0], "PUT")
-        self.assertEqual(request.call_args_list[1][0][1], "applications/eventoz11")
-        self.assertEqual(request.call_args_list[1][0][2]["securityConfig"]["publishRequirePassword"], True)
-        self.assertEqual(request.call_args_list[3][0][0], "POST")
-        self.assertEqual(request.call_args_list[3][0][1], "applications/eventoz11/instances/_definst_/streamrecorders/live")
-        self.assertEqual(request.call_args_list[3][0][2]["segmentationType"], "duration")
-        self.assertEqual(request.call_args_list[4][0][0], "POST")
-        self.assertEqual(request.call_args_list[4][0][1], "applications/eventoz11/pushpublish/mapentries")
-        self.assertEqual(request.call_args_list[4][0][2]["application"], "eventoz11")
+    def test_wowza_client_removes_only_the_new_application_when_setup_fails(self):
+        client = WowzaClient(base_url="http://wowza.test", username="u", password="p")
+        responses = [{"created": True}, WowzaAPIError("boom", status_code=500), {"deleted": True}]
+        with patch.object(client, "request", side_effect=responses) as request:
+            with self.assertRaisesMessage(WowzaAPIError, "boom"):
+                client.create_live_application(name="eventoz11", storage_user_id=1, publish_password="x")
+
+        self.assertEqual(request.call_args_list[-1][0], ("DELETE", "applications/eventoz11"))
+
+    @patch("files.wowza.requests.request")
+    def test_create_application_with_existing_name_returns_conflict(self, wowza_request):
+        wowza_request.return_value = Mock(status_code=409, reason="Conflict", json=Mock(return_value={"message": "conflict"}))
+        self.client.force_login(self.admin)
+
+        response = self.client.post(
+            "/api/v1/manage_wowza/applications",
+            data=json.dumps({"name": "eventoz11"}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("Ya existe", response.json()["message"])
+        self.assertEqual(WowzaApplication.objects.filter(name="eventoz11").exists(), False)
+        wowza_request.assert_called_once()
 
     def test_wowza_client_updates_publisher_when_it_already_exists(self):
         client = WowzaClient(base_url="http://wowza.test", username="u", password="p")

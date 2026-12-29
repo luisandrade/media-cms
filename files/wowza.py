@@ -1,5 +1,6 @@
 import base64
 import hashlib
+import logging
 import re
 import secrets
 import string
@@ -14,6 +15,9 @@ from requests.auth import HTTPDigestAuth
 
 WOWZA_APP_NAME_INVALID_CHARS_RE = re.compile(r"[<>:'\"/\\|?*~]")
 WOWZA_APP_NAME_INVALID_MESSAGE = 'El nombre no puede contener <, >, :, comillas, /, \\, |, ?, *, .. o ~.'
+
+
+logger = logging.getLogger(__name__)
 
 
 class WowzaAPIError(Exception):
@@ -117,6 +121,7 @@ class WowzaClient:
         return self.request("GET", "applications")
 
     def create_live_application(self, *, name, storage_user_id, schedule_id=None, publish_username=None, publish_password=None):
+        """Crea una aplicación nueva. Nunca modifica una que ya exista en Wowza."""
         schedule_id = schedule_id or name
         app_data = wowza_live_application_payload(name=name, storage_user_id=storage_user_id)
         try:
@@ -124,23 +129,31 @@ class WowzaClient:
         except WowzaAPIError as exc:
             if exc.status_code != 409:
                 raise
-            updated = self.update_live_application(name=name, storage_user_id=storage_user_id)
-            created = {
-                "success": True,
-                "message": "La aplicación ya existía en Wowza y fue actualizada.",
-                "data": exc.data,
-                "updated": updated,
-            }
-        advanced = self.update_advanced_settings(name=name, schedule_id=schedule_id)
-        stream_recorder = None
-        if getattr(settings, "WOWZA_RECORD_SEGMENT_BY_DURATION_ENABLED", True):
-            stream_recorder = self.create_stream_recorder(app_name=name)
-        push_publish_map_entry = self.create_push_publish_map_entry(app_name=name)
-        publisher = self.create_publisher(
-            app_name=name,
-            publisher_name=publish_username or name,
-            password=publish_password,
-        )
+            raise WowzaAPIError(
+                f"Ya existe una aplicación llamada {name} en Wowza. Usa otro nombre.",
+                status_code=409,
+                data=exc.data,
+            ) from exc
+
+        try:
+            advanced = self.update_advanced_settings(name=name, schedule_id=schedule_id)
+            stream_recorder = None
+            if getattr(settings, "WOWZA_RECORD_SEGMENT_BY_DURATION_ENABLED", True):
+                stream_recorder = self.create_stream_recorder(app_name=name)
+            push_publish_map_entry = self.create_push_publish_map_entry(app_name=name)
+            publisher = self.create_publisher(
+                app_name=name,
+                publisher_name=publish_username or name,
+                password=publish_password,
+            )
+        except WowzaAPIError:
+            # El POST anterior tuvo éxito, así que la aplicación es nueva y
+            # nuestra: se elimina para no dejarla a medias y permitir reintentar.
+            try:
+                self.delete_live_application(name=name)
+            except WowzaAPIError:
+                logger.exception("No se pudo eliminar la aplicación Wowza incompleta %s", name)
+            raise
         return {
             "success": True,
             "application": created,
@@ -149,13 +162,6 @@ class WowzaClient:
             "push_publish_map_entry": push_publish_map_entry,
             "publisher": publisher,
         }
-
-    def update_live_application(self, *, name, storage_user_id):
-        return self.request(
-            "PUT",
-            f"applications/{quote_wowza_path_segment(name)}",
-            wowza_live_application_payload(name=name, storage_user_id=storage_user_id),
-        )
 
     def delete_live_application(self, *, name):
         deleted = self.request("DELETE", f"applications/{quote_wowza_path_segment(name)}")

@@ -122,7 +122,7 @@ class WowzaApplicationCreateView(APIView):
                     "message": str(exc),
                     "data": exc.data,
                 },
-                status=status.HTTP_502_BAD_GATEWAY,
+                status=status.HTTP_409_CONFLICT if exc.status_code == 409 else status.HTTP_502_BAD_GATEWAY,
             )
 
         app, created = WowzaApplication.objects.update_or_create(
