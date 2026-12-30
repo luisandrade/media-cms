@@ -29,6 +29,7 @@ services:
       context: .
       dockerfile: Dockerfile
     image: mediacms-custom:latest
+    restart: unless-stopped
     deploy:
       replicas: 1
     ports:
@@ -59,6 +60,7 @@ services:
       context: .
       dockerfile: Dockerfile
     image: mediacms-custom:latest
+    restart: unless-stopped
     volumes:
       - ./:/home/mediacms.io/mediacms/
     environment:
@@ -76,6 +78,7 @@ services:
       context: .
       dockerfile: Dockerfile
     image: mediacms-custom:latest
+    restart: unless-stopped
     deploy:
       replicas: 1
     volumes:
