@@ -84,6 +84,28 @@ def sync_live_record_media_task():
     return summary
 
 
+@task(name="restore_wowza_recorders_task", queue="short_tasks")
+def restore_wowza_recorders_task():
+    """Recreate the recorders that Wowza loses when an application restarts."""
+    from .models import WowzaApplication
+    from .wowza import WowzaAPIError, WowzaClient
+
+    client = WowzaClient()
+    restored = []
+    for name in WowzaApplication.objects.filter(is_active=True, recording_enabled=True).values_list("name", flat=True):
+        try:
+            if client.restore_stream_recorder(app_name=name):
+                restored.append(name)
+        except WowzaAPIError as exc:
+            logger.warning("Could not check the Wowza recorder of %s: %s", name, exc)
+            if exc.status_code is None:
+                # Wowza is unreachable, the other applications would only time out too
+                break
+    if restored:
+        logger.warning("Wowza recorders restored: %s", ", ".join(restored))
+    return {"restored": restored}
+
+
 def handle_pending_running_encodings(media):
     """Drop unfinished encodings before trimming files in place."""
 

@@ -279,6 +279,31 @@ class WowzaClient:
             self.stream_recorder_path(app_name=app_name, recorder_name=recorder_name, instance_name=instance_name),
         )
 
+    def restore_stream_recorder(self, *, app_name):
+        """Vuelve a crear el grabador si falta: Wowza lo pierde al reiniciar la aplicación.
+
+        Devuelve True solo si lo creó.
+        """
+        try:
+            self.get_stream_recorder(app_name=app_name)
+            return False
+        except WowzaAPIError as exc:
+            if exc.status_code != 404:
+                raise
+
+        try:
+            application = self.request("GET", f"applications/{quote_wowza_path_segment(app_name)}")
+        except WowzaAPIError as exc:
+            if exc.status_code != 404:
+                raise
+            return False
+        if (application.get("streamConfig") or {}).get("streamType") != "live":
+            # Las aplicaciones "live-record" ya graban por su cuenta.
+            return False
+
+        self.create_stream_recorder(app_name=app_name)
+        return True
+
     def stop_stream_recording(self, *, app_name, recorder_name=None, instance_name="_definst_"):
         recorder_name = recorder_name or getattr(settings, "WOWZA_RECORD_STREAM_NAME", settings.WOWZA_PUSH_PUBLISH_STREAM_NAME)
         return self.request(
@@ -381,7 +406,12 @@ def wowza_recording_base_file(app_name, recorder_name):
 
 
 def wowza_live_application_payload(*, name, storage_user_id):
-    stream_type = "live-record" if getattr(settings, "WOWZA_RECORD_ALL_INCOMING_STREAMS_ENABLED", True) else "live"
+    # El grabador por segmentos ya guarda la señal: "live-record" la grabaría otra vez,
+    # siempre como live.mp4, y pisaría las grabaciones de otras aplicaciones.
+    record_with_stream_type = getattr(settings, "WOWZA_RECORD_ALL_INCOMING_STREAMS_ENABLED", True) and not getattr(
+        settings, "WOWZA_RECORD_SEGMENT_BY_DURATION_ENABLED", True
+    )
+    stream_type = "live-record" if record_with_stream_type else "live"
     security_config = {
         "publishRequirePassword": True,
         "publishAuthenticationMethod": settings.WOWZA_PUBLISH_AUTH_METHOD,
@@ -634,9 +664,10 @@ def wowza_stream_recorder_payload(*, app_name, recorder_name, instance_name="_de
         "baseFile": base_file,
         "segmentDuration": segment_duration_seconds * 1000,
         "recordingStartTime": "",
-        "fileTemplate": f"{base_file}_${{SegmentNumber}}",
+        # La hora de inicio evita que una transmisión nueva pise los archivos de la anterior.
+        "fileTemplate": f"{app_name}_${{SourceStreamName}}_${{RecordingStartTime}}_${{SegmentNumber}}",
         "backBufferTime": 0,
-        "segmentationType": "duration",
+        "segmentationType": "SegmentByDuration",
         "currentDuration": 0,
         "fileFormat": "mp4",
         "recorderState": "",

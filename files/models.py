@@ -1068,6 +1068,7 @@ class WowzaApplication(models.Model):
     poster_image = models.ImageField(upload_to=wowza_poster_file_path, blank=True, null=True, max_length=500)
     countdown_at = models.DateTimeField(null=True, blank=True)
     is_active = models.BooleanField(default=True, db_index=True)
+    recording_enabled = models.BooleanField(default=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, related_name="wowza_applications", null=True, blank=True)
     add_date = models.DateTimeField(auto_now_add=True, db_index=True)
     update_date = models.DateTimeField(auto_now=True)

@@ -253,6 +253,8 @@ class WowzaApplicationRecordingView(APIView):
 
         try:
             payload = WowzaClient().start_stream_recording(app_name=app.name)
+            app.recording_enabled = True
+            app.save(update_fields=["recording_enabled", "update_date"])
         except WowzaAPIError as exc:
             return Response(
                 {
@@ -278,10 +280,16 @@ class WowzaApplicationRecordingView(APIView):
         return self.stop_recording(app)
 
     def stop_recording(self, app):
+        # Antes de detenerla, para que restore_wowza_recorders_task no la reactive.
+        was_enabled = app.recording_enabled
+        app.recording_enabled = False
+        app.save(update_fields=["recording_enabled", "update_date"])
         try:
             payload = WowzaClient().stop_stream_recording(app_name=app.name)
         except WowzaAPIError as exc:
             if exc.status_code != 404:
+                app.recording_enabled = was_enabled
+                app.save(update_fields=["recording_enabled", "update_date"])
                 return Response(
                     {
                         "success": False,

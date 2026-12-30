@@ -595,6 +595,11 @@ if LIVE_RECORD_SYNC_ENABLED:
         "task": "sync_live_record_media_task",
         "schedule": timedelta(seconds=max(LIVE_RECORD_SYNC_SCHEDULE_SECONDS, 1)),
     }
+if WOWZA_RECORD_SEGMENT_BY_DURATION_ENABLED:
+    CELERY_BEAT_SCHEDULE["restore_wowza_recorders_task"] = {
+        "task": "restore_wowza_recorders_task",
+        "schedule": timedelta(seconds=60),
+    }
 # TODO: beat, delete chunks from media root
 # chunks_dir after xx days...(also uploads_dir)
 

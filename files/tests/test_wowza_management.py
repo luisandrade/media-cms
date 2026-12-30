@@ -10,6 +10,7 @@ from django.urls import reverse
 
 from files.models import StreamChatBan, StreamChatMessage, WowzaApplication
 from files.tests.user_utils import create_account
+from files.tasks import restore_wowza_recorders_task
 from files.wowza_views import hls_playlist_is_live, serialize_recording_status
 from files.wowza import (
     WowzaAPIError,
@@ -728,14 +729,20 @@ class WowzaManagementTests(TestCase):
             payload["securityConfig"]["publishPasswordFile"],
             "${com.wowza.wms.context.VHostConfigHome}/conf/${com.wowza.wms.context.Application}/publish.password",
         )
-        self.assertEqual(payload["streamConfig"]["streamType"], "live-record")
+        self.assertEqual(payload["streamConfig"]["streamType"], "live")
         self.assertEqual(payload["streamConfig"]["storageDir"], "/mediavms/rodeovms/live_record")
         self.assertEqual(
             payload["streamConfig"]["liveStreamPacketizer"],
             ["cupertinostreamingpacketizer", "sanjosestreamingpacketizer", "smoothstreamingpacketizer"],
         )
 
-    @override_settings(WOWZA_RECORD_ALL_INCOMING_STREAMS_ENABLED=False)
+    @override_settings(WOWZA_RECORD_SEGMENT_BY_DURATION_ENABLED=False)
+    def test_live_application_payload_records_with_stream_type_without_segmented_recorder(self):
+        payload = wowza_live_application_payload(name="eventoz10", storage_user_id=1)
+
+        self.assertEqual(payload["streamConfig"]["streamType"], "live-record")
+
+    @override_settings(WOWZA_RECORD_ALL_INCOMING_STREAMS_ENABLED=False, WOWZA_RECORD_SEGMENT_BY_DURATION_ENABLED=False)
     def test_live_application_payload_can_disable_record_all_incoming_streams(self):
         payload = wowza_live_application_payload(name="eventoz10", storage_user_id=1)
 
@@ -814,11 +821,11 @@ class WowzaManagementTests(TestCase):
 
         self.assertEqual(payload["recorderName"], "live")
         self.assertEqual(payload["applicationName"], "eventoz10")
-        self.assertEqual(payload["segmentationType"], "duration")
+        self.assertEqual(payload["segmentationType"], "SegmentByDuration")
         self.assertEqual(payload["segmentDuration"], 900000)
         self.assertRegex(payload["baseFile"], r"^eventoz10_live_\d{8}T\d{6}Z_[a-f0-9]{6}$")
         self.assertEqual(payload["outputPath"], "/mediavms/rodeovms/live_record")
-        self.assertEqual(payload["fileTemplate"], f"{payload['baseFile']}_${{SegmentNumber}}")
+        self.assertEqual(payload["fileTemplate"], "eventoz10_${SourceStreamName}_${RecordingStartTime}_${SegmentNumber}")
         self.assertNotEqual(payload["baseFile"], "live")
         self.assertEqual(
             payload["fileVersionDelegateName"],
@@ -1105,3 +1112,70 @@ class WowzaManagementTests(TestCase):
         self.assertEqual(response["success"], True)
         self.assertEqual(response["message"], "El publisher ya existía en Wowza y fue actualizado.")
         self.assertEqual(request.call_args_list[1][0][0], "PUT")
+
+    def _client_with_missing_recorder(self, application):
+        client = WowzaClient(base_url="http://wowza.example", username="u", password="p")
+        client.get_stream_recorder = Mock(side_effect=WowzaAPIError("not found", status_code=404))
+        client.request = Mock(side_effect=[application])
+        client.create_stream_recorder = Mock()
+        return client
+
+    def test_restore_stream_recorder_creates_it_when_missing(self):
+        client = self._client_with_missing_recorder({"streamConfig": {"streamType": "live"}})
+
+        self.assertTrue(client.restore_stream_recorder(app_name="eventoz10"))
+        client.create_stream_recorder.assert_called_once_with(app_name="eventoz10")
+
+    def test_restore_stream_recorder_skips_apps_that_record_or_no_longer_exist(self):
+        for application in ({"streamConfig": {"streamType": "live-record"}}, WowzaAPIError("gone", status_code=404)):
+            with self.subTest(application=application):
+                client = self._client_with_missing_recorder(application)
+                self.assertFalse(client.restore_stream_recorder(app_name="eventoz10"))
+                client.create_stream_recorder.assert_not_called()
+
+    def test_restore_stream_recorder_keeps_existing_recorder(self):
+        client = self._client_with_missing_recorder({})
+        client.get_stream_recorder = Mock(return_value={"recorderState": "Recording in Progress"})
+
+        self.assertFalse(client.restore_stream_recorder(app_name="eventoz10"))
+        client.request.assert_not_called()
+
+    @patch("files.wowza.WowzaClient.restore_stream_recorder")
+    def test_restore_task_ignores_recordings_stopped_by_the_user(self, restore):
+        for name, active, enabled in (("on", True, True), ("stopped", True, False), ("inactive", False, True)):
+            WowzaApplication.objects.create(name=name, schedule_id=name, is_active=active, recording_enabled=enabled)
+        restore.return_value = True
+
+        self.assertEqual(restore_wowza_recorders_task(), {"restored": ["on"]})
+        restore.assert_called_once_with(app_name="on")
+
+    @patch("files.wowza.WowzaClient.restore_stream_recorder")
+    def test_restore_task_stops_when_wowza_is_unreachable(self, restore):
+        for name in ("one", "two"):
+            WowzaApplication.objects.create(name=name, schedule_id=name)
+        restore.side_effect = WowzaAPIError("sin conexión")
+
+        self.assertEqual(restore_wowza_recorders_task(), {"restored": []})
+        restore.assert_called_once()
+
+    @patch("files.wowza_views.WowzaClient")
+    def test_recording_endpoint_remembers_the_choice(self, wowza_client_cls):
+        app = WowzaApplication.objects.create(name="eventoz10", schedule_id="eventoz10")
+        client = wowza_client_cls.return_value
+        client.stop_stream_recording.return_value = {"success": True}
+        client.start_stream_recording.return_value = {"success": True}
+        self.client.force_login(self.admin)
+        url = f"/api/v1/manage_wowza/applications/{app.id}/recording"
+
+        self.client.delete(url)
+        app.refresh_from_db()
+        self.assertFalse(app.recording_enabled)
+
+        self.client.post(url)
+        app.refresh_from_db()
+        self.assertTrue(app.recording_enabled)
+
+        client.stop_stream_recording.side_effect = WowzaAPIError("sin conexión")
+        self.assertEqual(self.client.delete(url).status_code, 502)
+        app.refresh_from_db()
+        self.assertTrue(app.recording_enabled)
