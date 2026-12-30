@@ -90,8 +90,8 @@ class IndexRSSFeed(Feed):
             "media:title": item.title,
             "media:description": item.description,
             "content_width": 720,
-            "thumbnail_url": f"{settings.SSL_FRONTEND_HOST}/{item.poster_url}",
-            "content_url": f"{settings.SSL_FRONTEND_HOST}/{item.get_absolute_url()}",
+            "thumbnail_url": f"{settings.SSL_FRONTEND_HOST}{item.poster_url or ''}",
+            "content_url": f"{settings.SSL_FRONTEND_HOST}{item.get_absolute_url()}",
             "thumbnail_width": 720,
         }
         return item
@@ -158,8 +158,8 @@ class SearchRSSFeed(Feed):
             "media:title": item.title,
             "media:description": item.description,
             "content_width": 720,
-            "thumbnail_url": f"{settings.SSL_FRONTEND_HOST}/{item.poster_url}",
-            "content_url": f"{settings.SSL_FRONTEND_HOST}/{item.get_absolute_url()}",
+            "thumbnail_url": f"{settings.SSL_FRONTEND_HOST}{item.poster_url or ''}",
+            "content_url": f"{settings.SSL_FRONTEND_HOST}{item.get_absolute_url()}",
             "thumbnail_width": 720,
         }
         return item

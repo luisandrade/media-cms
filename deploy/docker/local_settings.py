@@ -1,8 +1,7 @@
 import os
 
-_frontend_host = os.getenv('FRONTEND_HOST', 'https://demovms.grupoz.cl')
-if _frontend_host:
-    FRONTEND_HOST = _frontend_host
+# Dirección pública del portal: se usa en los enlaces de correos y RSS. Definir en .env
+FRONTEND_HOST = (os.getenv('FRONTEND_HOST') or 'https://demovms.grupoz.cl').rstrip('/')
 PORTAL_NAME = os.getenv('PORTAL_NAME', 'MediaVMS')
 SECRET_KEY = os.getenv('SECRET_KEY', 'ma!s3^b-cw!f#7s6s0m3*jx77a@riw(7701**(r=ww%w!2+yk2')
 REDIS_LOCATION = os.getenv('REDIS_LOCATION', 'redis://redis:6379/1')
