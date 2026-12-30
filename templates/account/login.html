@@ -8,7 +8,7 @@
 
         <h1>Iniciar sesión</h1>
 
-        <p>Si aún no has creado una cuenta, por favor <a href="{{ signup_url }}">regístrate</a> primero.</p>
+        {% if CAN_REGISTER %}<p>Si aún no has creado una cuenta, por favor <a href="{{ signup_url }}">regístrate</a> primero.</p>{% endif %}
 
         <form class="login" method="POST" action="{% url 'account_login' %}">
           {% csrf_token %}

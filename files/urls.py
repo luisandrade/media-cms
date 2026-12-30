@@ -5,6 +5,7 @@ from django.urls import path, re_path
 
 from . import management_views, views, wowza_chat_views, wowza_views
 from .feeds import IndexRSSFeed, SearchRSSFeed
+from .media_access import media_auth
 
 urlpatterns = [
     path("i18n/", include("django.conf.urls.i18n")),
@@ -15,7 +16,7 @@ urlpatterns = [
     re_path(r"^add_subtitle", views.add_subtitle, name="add_subtitle"),
     re_path(r"^edit_subtitle", views.edit_subtitle, name="edit_subtitle"),
     re_path(r"^categories$", views.categories, name="categories"),
-    re_path(r"^contact$", views.contact, name="contact"),
+    path("_media_auth", media_auth, name="media_auth"),
     re_path(r"^edit_video", views.edit_video, name="edit_video"),
     re_path(r"^edit", views.edit_media, name="edit_media"),
     re_path(r"^embed", views.embed_media, name="get_embed"),

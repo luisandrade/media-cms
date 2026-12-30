@@ -213,11 +213,15 @@ export function VideoPlayerEmbed(props) {
     }
     console.log("props video embed",props.adsTag);
 
-    if (props.adsTag?.url) {
-      player.ima({
-        id: 'content_video_html5_api',
-        adTagUrl: props.adsTag.url,
-      });
+    if (props.adsTag?.url && window.google?.ima) {
+      try {
+        player.ima({
+          id: 'content_video_html5_api',
+          adTagUrl: props.adsTag.url,
+        });
+      } catch (e) {
+        console.warn('No se pudieron cargar los anuncios', e);
+      }
     }
     player.ready(function () {
 
@@ -295,20 +299,30 @@ export function VideoPlayerEmbed(props) {
       unsetPlayer();
       return;
     }
-    if (!window.google?.ima) {
+    // El SDK de anuncios es opcional: si un bloqueador o la red lo impide, el video arranca igual.
+    let started = false;
+    const start = () => {
+      if (started) return;
+      started = true;
+      initPlayer();
+    };
+    let adsTimeout = null;
+
+    if (props.adsTag?.url && !window.google?.ima) {
       const script = document.createElement('script');
       script.src = 'https://imasdk.googleapis.com/js/sdkloader/ima3.js';
       script.async = true;
-      script.onload = () => {
-        console.log('✅ Google IMA SDK cargado');
-        initPlayer(); // Inicializa después de que el SDK esté listo
-      };
+      script.onload = start;
+      script.onerror = start;
       document.body.appendChild(script);
+      adsTimeout = setTimeout(start, 4000);
     } else {
-      initPlayer();
+      start();
     }
-  
+
     return () => {
+      started = true;
+      clearTimeout(adsTimeout);
       unsetPlayer();
     };
   }, [streamBlocked]);

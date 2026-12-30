@@ -25,7 +25,7 @@ from rest_framework.settings import api_settings
 from rest_framework.views import APIView
 
 from cms.permissions import IsUserOrManager
-from files.methods import is_mediacms_editor, is_mediacms_manager
+from files.methods import can_delete_user, is_mediacms_editor, is_mediacms_manager
 
 from .forms import ChannelForm, UserForm
 from .models import Channel, User
@@ -350,6 +350,9 @@ class UserDetail(APIView):
         user = self.get_user(username)
         if isinstance(user, Response):
             return user
+
+        if not can_delete_user(request.user, user):
+            return Response({"detail": "not enough permissions"}, status=status.HTTP_403_FORBIDDEN)
 
         user.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)

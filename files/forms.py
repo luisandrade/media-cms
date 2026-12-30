@@ -104,18 +104,3 @@ class AdsForm(forms.ModelForm):
         widgets = {
             'url': forms.URLInput(attrs={'maxlength': 500})
         }
-
-class ContactForm(forms.Form):
-    from_email = forms.EmailField(required=True)
-    name = forms.CharField(required=False)
-    message = forms.CharField(widget=forms.Textarea, required=True)
-
-    def __init__(self, user, *args, **kwargs):
-        super(ContactForm, self).__init__(*args, **kwargs)
-        self.fields["name"].label = "Tu nombre:"
-        self.fields["from_email"].label = "Tu correo:"
-        self.fields["message"].label = "Escribe tu mensaje y envíalo:"
-        self.user = user
-        if user.is_authenticated:
-            self.fields.pop("name")
-            self.fields.pop("from_email")

@@ -39,7 +39,7 @@ DEFAULT_THEME = "light"
 # not for user uploaded media!
 LOAD_FROM_CDN = False
 LOGIN_ALLOWED = True  # whether the login button appears
-REGISTER_ALLOWED = True  # whether the register button appears
+REGISTER_ALLOWED = os.getenv("USERS_CAN_SELF_REGISTER", "false").lower() in ("1", "true", "yes")  # whether the register button appears
 UPLOAD_MEDIA_ALLOWED = True  # whether the upload media button appears
 CAN_LIKE_MEDIA = True  # whether the like media appears
 CAN_DISLIKE_MEDIA = True  # whether the dislike media appears
@@ -138,7 +138,7 @@ ACCOUNT_USERNAME_REQUIRED = True
 ACCOUNT_LOGIN_ON_PASSWORD_RESET = True
 ACCOUNT_EMAIL_CONFIRMATION_EXPIRE_DAYS = 1
 # registration won't be open, might also consider to remove links for register
-USERS_CAN_SELF_REGISTER = True
+USERS_CAN_SELF_REGISTER = REGISTER_ALLOWED
 
 RESTRICTED_DOMAINS_FOR_USER_REGISTRATION = ["xxx.com", "emaildomainwhatever.com"]
 
@@ -641,6 +641,8 @@ if GLOBAL_LOGIN_REQUIRED:
     # this should go after the AuthenticationMiddleware middleware
     MIDDLEWARE.insert(6, "cms.login_required_middleware.LoginRequiredMiddleware")
     LOGIN_REQUIRED_IGNORE_PATHS = [
+        # Solo responde si nginx informa el archivo; ver files/media_access.py
+        r'/_media_auth$',
         r'/accounts/login/$',
         r'/accounts/logout/$',
         r'/accounts/signup/$',

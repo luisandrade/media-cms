@@ -1,14 +1,27 @@
 from django.contrib import admin
+from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
+from django.contrib.auth.forms import UserCreationForm
 
 from .models import User
 
 
-class UserAdmin(admin.ModelAdmin):
+class UserAdmin(DjangoUserAdmin):
+    add_form = UserCreationForm
+    add_fieldsets = (
+        (
+            None,
+            {
+                "classes": ("wide",),
+                "fields": ("username", "email", "name", "password1", "password2", "is_manager", "is_editor", "advancedUser"),
+            },
+        ),
+    )
+    fieldsets = None
+    filter_horizontal = ()
     search_fields = ["email", "username", "name"]
     exclude = (
         "user_permissions",
         "title",
-        "password",
         "groups",
         "last_login",
         "is_featured",

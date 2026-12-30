@@ -8,7 +8,6 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.postgres.search import SearchQuery
-from django.core.mail import EmailMessage
 from django.db.models import Q
 from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, render, redirect
@@ -38,7 +37,7 @@ from cms.permissions import (
 )
 from users.models import User
 
-from .forms import ContactForm, EditSubtitleForm, MediaForm, SubtitleForm, AdsForm
+from .forms import EditSubtitleForm, MediaForm, SubtitleForm, AdsForm
 from .frontend_translations import translate_string
 from .helpers import clean_query, get_alphanumeric_only, produce_ffmpeg_commands
 from .methods import (
@@ -67,6 +66,7 @@ from .models import (
     WowzaApplication,
     Ads
 )
+from .permissions import IsMediacmsEditor
 from .serializers import (
     CategorySerializer,
     CommentSerializer,
@@ -240,6 +240,9 @@ def categories(request):
 
 @portal_login_required
 def create_add_ads_tag(request):
+    if not is_mediacms_editor(request.user):
+        return HttpResponseRedirect("/")
+
     error = None
 
     if request.method == 'POST':
@@ -257,48 +260,6 @@ def create_add_ads_tag(request):
         'error': error,
     }
     return render(request, "cms/ads.html", context)
-@portal_login_required
-def contact(request):
-    """Contact view"""
-
-    context = {}
-    if request.method == "GET":
-        form = ContactForm(request.user)
-        context["form"] = form
-
-    else:
-        form = ContactForm(request.user, request.POST)
-        if form.is_valid():
-            if request.user.is_authenticated:
-                from_email = request.user.email
-                name = request.user.name
-            else:
-                from_email = request.POST.get("from_email")
-                name = request.POST.get("name")
-            message = request.POST.get("message")
-
-            title = "[{}] - Mensaje recibido del formulario de contacto".format(settings.PORTAL_NAME)
-
-            msg = """
-            Has recibido un mensaje a través del formulario de contacto\n
-            Nombre del remitente: %s
-            Correo del remitente: %s\n
-            \n %s
-            """ % (
-                name,
-                from_email,
-                message,
-            )
-            email = EmailMessage(
-                msg,
-                settings.DEFAULT_FROM_EMAIL,
-                settings.ADMIN_EMAIL_LIST,
-                reply_to=[from_email],
-            )
-            email.send(fail_silently=True)
-            context["success_msg"] = success_msg
-
-    return render(request, "cms/contact.html", context)
 
 @portal_login_required
 def history(request):
@@ -2033,6 +1994,8 @@ class CategoryList(APIView):
 class AdsList(APIView):
     """List Ads"""
 
+    permission_classes = (IsMediacmsEditor,)
+
     @swagger_auto_schema(
         manual_parameters=[
             openapi.Parameter(name='page', type=openapi.TYPE_INTEGER, in_=openapi.IN_QUERY, description='Page number'),
@@ -2088,6 +2051,8 @@ class CategoryAdsList(APIView):
 
 
 class AssignAdToAllMedia(APIView):
+    permission_classes = (IsMediacmsEditor,)
+
     @swagger_auto_schema(
         operation_summary="Assign Ad to ALL Media",
         operation_description="Assigns the selected Ad to ALL Media in the system.",
@@ -2121,6 +2086,8 @@ class AssignAdToAllMedia(APIView):
 
 
 class AssignAdToMediaByCategory(APIView):
+    permission_classes = (IsMediacmsEditor,)
+
     @swagger_auto_schema(
         operation_summary="Assign Ad to all Media in selected Categories",
         request_body=openapi.Schema(

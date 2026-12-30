@@ -12,7 +12,7 @@ from users.models import User
 from users.serializers import UserSerializer
 from payments.models import Payment, UserSubscription
 
-from .methods import is_mediacms_manager
+from .methods import can_delete_user, is_mediacms_manager
 from .models import Category, Comment, Media, WowzaApplication
 from .permissions import IsMediacmsEditor
 from .serializers import CommentSerializer, MediaSerializer
@@ -354,5 +354,10 @@ class UserList(APIView):
         tokens = request.GET.get("tokens")
         if tokens:
             tokens = tokens.split(",")
-            User.objects.filter(username__in=tokens).delete()
+            users = list(User.objects.filter(username__in=tokens))
+            # Se valida todo antes de borrar: con cada usuario se eliminan sus videos
+            if not all(can_delete_user(request.user, user) for user in users):
+                return Response({"detail": "No puedes eliminar tu propia cuenta ni la de un administrador o manager."}, status=status.HTTP_403_FORBIDDEN)
+            for user in users:
+                user.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)

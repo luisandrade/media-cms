@@ -321,6 +321,14 @@ def is_mediacms_manager(user):
     return manager
 
 
+def can_delete_user(actor, target):
+    """Los videos de una cuenta se borran con ella: solo un administrador elimina
+    managers y otros administradores, y nadie elimina su propia cuenta."""
+    if actor == target or not is_mediacms_manager(actor):
+        return False
+    return actor.is_superuser or not is_mediacms_manager(target)
+
+
 def get_next_state(user, current_state, next_state):
     """Return valid state, given a current and next state
     and the user object.
