@@ -405,7 +405,7 @@ class MediaSearchSerializer(serializers.ModelSerializer):
 class EncodeProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = EncodeProfile
-        fields = ("name", "extension", "resolution", "codec", "description")
+        fields = ("name", "extension", "resolution", "codec", "description", "active")
 
 
 class CategorySerializer(serializers.ModelSerializer):
