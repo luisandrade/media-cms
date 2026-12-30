@@ -137,15 +137,20 @@ class WowzaClient:
 
         try:
             advanced = self.update_advanced_settings(name=name, schedule_id=schedule_id)
-            stream_recorder = None
-            if getattr(settings, "WOWZA_RECORD_SEGMENT_BY_DURATION_ENABLED", True):
-                stream_recorder = self.create_stream_recorder(app_name=name)
-            push_publish_map_entry = self.create_push_publish_map_entry(app_name=name)
             publisher = self.create_publisher(
                 app_name=name,
                 publisher_name=publish_username or name,
                 password=publish_password,
             )
+            push_publish_map_entry = None
+            if settings.WOWZA_PUSH_PUBLISH_HOST != settings.WOWZA_HOST_DEFAULT:
+                # En el mismo servidor, la aplicación se reenviaría la señal a sí misma.
+                push_publish_map_entry = self.create_push_publish_map_entry(app_name=name)
+            # Siempre al final: crear el grabador arranca la aplicación, y Wowza
+            # solo lee la clave de transmisión al arrancarla.
+            stream_recorder = None
+            if getattr(settings, "WOWZA_RECORD_SEGMENT_BY_DURATION_ENABLED", True):
+                stream_recorder = self.create_stream_recorder(app_name=name)
         except WowzaAPIError:
             # El POST anterior tuvo éxito, así que la aplicación es nueva y
             # nuestra: se elimina para no dejarla a medias y permitir reintentar.

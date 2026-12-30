@@ -1044,6 +1044,25 @@ class WowzaManagementTests(TestCase):
         request.assert_called_once()
         self.assertEqual(request.call_args[0][:2], ("POST", "applications"))
 
+    def _created_paths(self):
+        client = WowzaClient(base_url="http://wowza.test", username="u", password="p")
+        with patch.object(client, "request", return_value={"success": True}) as request:
+            client.create_live_application(name="eventoz11", storage_user_id=1, publish_password="x")
+        return [call[0][1] for call in request.call_args_list]
+
+    @override_settings(WOWZA_HOST_DEFAULT="a.test", WOWZA_PUSH_PUBLISH_HOST="a.test")
+    def test_wowza_client_creates_publisher_before_starting_the_application(self):
+        paths = self._created_paths()
+        self.assertIn("applications/eventoz11/publishers", paths)
+        self.assertIn("streamrecorders", paths[-1])
+        self.assertEqual([p for p in paths if "pushpublish" in p], [])
+
+    @override_settings(WOWZA_HOST_DEFAULT="a.test", WOWZA_PUSH_PUBLISH_HOST="b.test")
+    def test_wowza_client_keeps_push_publish_to_another_server(self):
+        paths = self._created_paths()
+        self.assertEqual(len([p for p in paths if "pushpublish" in p]), 1)
+        self.assertIn("streamrecorders", paths[-1])
+
     def test_wowza_client_removes_only_the_new_application_when_setup_fails(self):
         client = WowzaClient(base_url="http://wowza.test", username="u", password="p")
         responses = [{"created": True}, WowzaAPIError("boom", status_code=500), {"deleted": True}]
