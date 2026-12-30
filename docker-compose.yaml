@@ -98,7 +98,8 @@ services:
   db:
     image: postgres:17.2-alpine
     volumes:
-      - ../postgres_data:/var/lib/postgresql@17/data/
+      # Debe coincidir con PGDATA: en otra ruta, los datos quedan en un volumen anónimo y se pierden con "down"
+      - ../postgres_data:/var/lib/postgresql/data/
     restart: always
     environment:
       POSTGRES_USER: mediacms
