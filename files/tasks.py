@@ -50,6 +50,9 @@ ERRORS_LIST = [
 ]
 
 
+LIVE_RECORD_SYNC_LOCK = "live_record_sync_running"
+
+
 @task(name="sync_live_record_media_task", queue="short_tasks")
 def sync_live_record_media_task():
     if not getattr(settings, "LIVE_RECORD_SYNC_ENABLED", False):
@@ -68,12 +71,18 @@ def sync_live_record_media_task():
 
     from .methods import sync_live_record_media
 
-    result = sync_live_record_media(
-        user=user,
-        folder=getattr(settings, "LIVE_RECORD_SYNC_FOLDER", None),
-        publish=getattr(settings, "LIVE_RECORD_SYNC_PUBLISH", False),
-        reviewed=getattr(settings, "LIVE_RECORD_SYNC_REVIEWED", True),
-    )
+    # Two runs at the same time would register the same file twice
+    if not cache.add(LIVE_RECORD_SYNC_LOCK, True, 30 * 60):
+        return {"created": 0, "updated": 0, "skipped": 0, "reason": "already_running"}
+    try:
+        result = sync_live_record_media(
+            user=user,
+            folder=getattr(settings, "LIVE_RECORD_SYNC_FOLDER", None),
+            publish=getattr(settings, "LIVE_RECORD_SYNC_PUBLISH", False),
+            reviewed=getattr(settings, "LIVE_RECORD_SYNC_REVIEWED", True),
+        )
+    finally:
+        cache.delete(LIVE_RECORD_SYNC_LOCK)
 
     summary = {
         "created": len(result["created"]),
@@ -146,6 +155,10 @@ def chunkize_media(self, friendly_token, profiles, force=True):
     profiles = [EncodeProfile.objects.get(id=profile) for profile in profiles]
     media = Media.objects.get(friendly_token=friendly_token)
     cwd = os.path.dirname(os.path.realpath(media.media_file.path))
+    if media.media_file.name.startswith("live_record/"):
+        # That folder is scanned for new recordings, which would import every chunk as a video
+        cwd = os.path.join(settings.MEDIA_ROOT, "chunks")
+        os.makedirs(cwd, exist_ok=True)
     file_name = media.media_file.path.split("/")[-1]
     random_prefix = produce_friendly_token()
     file_format = "{0}_{1}".format(random_prefix, file_name)

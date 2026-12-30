@@ -23,6 +23,9 @@ from .helpers import get_file_type, mask_ip
 logger = logging.getLogger(__name__)
 
 LIVE_RECORD_TEMP_SUFFIXES = (".temp", ".tmp", ".part", ".partial")
+# Files written by chunkize_media: "00_<token>_<original name>.mkv"
+LIVE_RECORD_CHUNK_PATTERN = re.compile(r"^\d{2,}_[A-Za-z0-9]{%d}_.+\.mkv$" % settings.FRIENDLY_TOKEN_LEN)
+LIVE_RECORD_ENCODE_REQUEST_TIMEOUT = 6 * 60 * 60
 
 
 def _get_live_record_sync_min_age_seconds():
@@ -41,6 +44,9 @@ def _is_live_record_file_ready(absolute_path):
     filename = os.path.basename(absolute_path).lower()
     if filename.endswith(LIVE_RECORD_TEMP_SUFFIXES):
         return False, "temporary"
+
+    if LIVE_RECORD_CHUNK_PATTERN.match(os.path.basename(absolute_path)):
+        return False, "chunk"
 
     try:
         stats = os.stat(absolute_path)
@@ -75,6 +81,15 @@ def _is_live_record_file_ready(absolute_path):
     return True, None
 
 
+def _claim_live_record_encoding(media):
+    """True only once per media while its encoding may still be waiting in the queue.
+
+    Long videos have no Encoding rows until they are split in chunks, so
+    looking at those rows is not enough to know that it was already requested.
+    """
+    return cache.add(f"live_record_encode_requested:{media.friendly_token}", True, LIVE_RECORD_ENCODE_REQUEST_TIMEOUT)
+
+
 def _requeue_live_record_media(media):
     if media.media_type != "video":
         return False
@@ -86,6 +101,9 @@ def _requeue_live_record_media(media):
 
     has_encoding_work_in_progress = encodings.filter(Q(status="pending") | Q(status="running")).exists()
     if has_encoding_work_in_progress:
+        return False
+
+    if not _claim_live_record_encoding(media):
         return False
 
     media.set_media_type(save=False)
@@ -124,8 +142,6 @@ def _update_live_record_media(media, publish=False, reviewed=True):
 
     media.listable = media.state == "public" and media.encoding_status == "success" and media.is_reviewed is True
     media.save(update_fields=["state", "is_reviewed", "listable"])
-
-    _requeue_live_record_media(media)
 
 
 def sync_live_record_media(user, folder=None, publish=False, reviewed=True):
@@ -206,7 +222,8 @@ def sync_live_record_media(user, folder=None, publish=False, reviewed=True):
             if publish:
                 media.state = "public"
 
-            media.save()
+            media.save()  # also requests the encoding, see media_init
+            _claim_live_record_encoding(media)
             _update_live_record_media(media, publish=publish, reviewed=reviewed)
             result["created"].append(media)
 
