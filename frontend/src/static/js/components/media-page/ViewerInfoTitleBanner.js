@@ -1,7 +1,7 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import { PageStore, MediaPageStore } from '../../utils/stores/';
-import { formatInnerLink, formatViewsNumber } from '../../utils/helpers/';
+import { formatInnerLink, formatViewsNumber, translateString } from '../../utils/helpers/';
 import { MemberContext, PlaylistsContext, SiteContext } from '../../utils/contexts/';
 import { MediaLikeIcon, MediaDislikeIcon, OtherMediaDownloadLink, VideoMediaDownloadLink, MediaSaveButton, MediaShareButton, MediaMoreOptionsIcon } from '../media-actions/';
 
@@ -110,10 +110,10 @@ export default class ViewerInfoTitleBanner extends React.PureComponent {
 
     switch (mediaState) {
       case 'private':
-        stateTooltip = 'The site admins have to make its access public';
+        stateTooltip = translateString('The site admins have to make its access public');
         break;
       case 'unlisted':
-        stateTooltip = 'The site admins have to make it appear on listings';
+        stateTooltip = translateString('The site admins have to make it appear on listings');
         break;
     }
 
@@ -129,7 +129,7 @@ export default class ViewerInfoTitleBanner extends React.PureComponent {
           <div className="media-labels-area">
             <div className="media-labels-area-inner">
               <span className="media-label-state">
-                <span>{mediaState}</span>
+                <span>{translateString(mediaState)}</span>
               </span>
               <span className="helper-icon" data-tooltip={stateTooltip}>
                 <i className="material-icons">help_outline</i>
@@ -151,7 +151,7 @@ export default class ViewerInfoTitleBanner extends React.PureComponent {
 
           {displayViews ? (
             <div className="media-views">
-              {formatViewsNumber(this.props.views, true)} {1 >= this.props.views ? 'view' : 'views'}
+              {formatViewsNumber(this.props.views, true)} {1 >= this.props.views ? translateString('view') : translateString('views')}
             </div>
           ) : null}
 

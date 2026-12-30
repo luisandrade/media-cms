@@ -180,7 +180,8 @@ def sync_live_record_media(user, folder=None, publish=False, reviewed=True):
 
             existing_media = models.Media.objects.filter(media_file=relative_path).first()
             if existing_media:
-                _update_live_record_media(existing_media, publish=publish, reviewed=reviewed)
+                # Visibility and review are only set on import: afterwards the user decides
+                _requeue_live_record_media(existing_media)
                 result["updated"].append(existing_media)
                 result["skipped"].append({
                     "path": relative_path,

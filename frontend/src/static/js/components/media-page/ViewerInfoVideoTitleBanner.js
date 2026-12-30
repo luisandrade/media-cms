@@ -16,10 +16,10 @@ export default class ViewerInfoVideoTitleBanner extends ViewerInfoTitleBanner {
 
     switch (mediaState) {
       case 'private':
-        stateTooltip = 'The site admins have to make its access public';
+        stateTooltip = translateString('The site admins have to make its access public');
         break;
       case 'unlisted':
-        stateTooltip = 'The site admins have to make it appear on listings';
+        stateTooltip = translateString('The site admins have to make it appear on listings');
         break;
     }
 
@@ -35,7 +35,7 @@ export default class ViewerInfoVideoTitleBanner extends ViewerInfoTitleBanner {
           <div className="media-labels-area">
             <div className="media-labels-area-inner">
               <span className="media-label-state">
-                <span>{mediaState}</span>
+                <span>{translateString(mediaState)}</span>
               </span>
               <span className="helper-icon" data-tooltip={stateTooltip}>
                 <i className="material-icons">help_outline</i>

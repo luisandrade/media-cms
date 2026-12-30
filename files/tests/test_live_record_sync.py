@@ -2,6 +2,7 @@ import os
 import tempfile
 from unittest.mock import Mock, patch
 
+from django.conf import settings
 from django.core.cache import cache
 from django.test import SimpleTestCase, override_settings
 
@@ -76,3 +77,29 @@ class LiveRecordSyncTests(SimpleTestCase):
         media.set_media_type.assert_not_called()
         media.save.assert_not_called()
         media.encode.assert_not_called()
+
+    @override_settings(LIVE_RECORD_SYNC_MIN_AGE_SECONDS=0)
+    def test_sync_live_record_media_keeps_visibility_of_existing_media(self):
+        with tempfile.TemporaryDirectory() as media_root:
+            folder = os.path.join(media_root, "live_record")
+            os.makedirs(folder)
+            self._create_file(folder, "live.mp4")
+
+            for state in ("private", "public"):
+                with self.subTest(state=state), override_settings(MEDIA_ROOT=media_root):
+                    media = Mock(state=state, is_reviewed=False)
+                    with patch("files.methods.get_file_type", return_value="video"):
+                        with patch("files.methods._requeue_live_record_media") as requeue:
+                            with patch("files.methods.models.Media") as media_model:
+                                media_model.objects.filter.return_value.first.return_value = media
+                                sync_live_record_media(self.user, folder=folder, publish=True)
+                                result = sync_live_record_media(self.user, folder=folder, publish=True)
+
+                    self.assertEqual(result["updated"], [media])
+                    requeue.assert_called_with(media)
+                    self.assertEqual(media.state, state)
+                    self.assertFalse(media.is_reviewed)
+                    media.save.assert_not_called()
+
+    def test_live_recordings_are_not_published_by_default(self):
+        self.assertFalse(settings.LIVE_RECORD_SYNC_PUBLISH)

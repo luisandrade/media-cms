@@ -194,7 +194,7 @@ LIVE_RECORD_SYNC_USERNAME = os.getenv("LIVE_RECORD_SYNC_USERNAME", os.getenv("AD
 LIVE_RECORD_SYNC_FOLDER = os.getenv("LIVE_RECORD_SYNC_FOLDER", os.path.join(MEDIA_ROOT, "live_record"))
 LIVE_RECORD_SYNC_MIN_AGE_SECONDS = int((os.getenv("LIVE_RECORD_SYNC_MIN_AGE_SECONDS", "30") or "30").strip())
 LIVE_RECORD_SYNC_SCHEDULE_SECONDS = int((os.getenv("LIVE_RECORD_SYNC_SCHEDULE_SECONDS", "60") or "60").strip())
-LIVE_RECORD_SYNC_PUBLISH = (os.getenv("LIVE_RECORD_SYNC_PUBLISH", "true") or "").strip().lower() in {"1", "true", "yes", "y", "on"}
+LIVE_RECORD_SYNC_PUBLISH = (os.getenv("LIVE_RECORD_SYNC_PUBLISH", "false") or "").strip().lower() in {"1", "true", "yes", "y", "on"}
 LIVE_RECORD_SYNC_REVIEWED = (os.getenv("LIVE_RECORD_SYNC_REVIEWED", "true") or "").strip().lower() in {"1", "true", "yes", "y", "on"}
 
 FFMPEG_COMMAND = "ffmpeg"  # this is the path

@@ -71,7 +71,7 @@ def sync_live_record_media_task():
     result = sync_live_record_media(
         user=user,
         folder=getattr(settings, "LIVE_RECORD_SYNC_FOLDER", None),
-        publish=getattr(settings, "LIVE_RECORD_SYNC_PUBLISH", True),
+        publish=getattr(settings, "LIVE_RECORD_SYNC_PUBLISH", False),
         reviewed=getattr(settings, "LIVE_RECORD_SYNC_REVIEWED", True),
     )
 
