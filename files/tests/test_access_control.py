@@ -122,6 +122,14 @@ class AccountsTests(AccessTestCase):
         self.assertEqual(client.get(f"/admin/users/user/{created.pk}/change/").status_code, 200)
         self.assertEqual(client.get(f"/admin/users/user/{created.pk}/password/").status_code, 200)
 
+    def test_user_media_page_redirects_to_the_profile(self):
+        create_account(username="ana-maria", email="ana@example.com")
+        client = self.client_for(self.user)
+        self.assertRedirects(client.get("/user/ana-maria/media"), "/user/ana-maria/")
+        self.assertRedirects(client.get("/user/noexiste/media"), "/members")
+        for page in ("live", "recorded", "playlists", "about"):
+            self.assertEqual(client.get(f"/user/ana-maria/{page}").status_code, 200, page)
+
     def test_contact_page_is_gone(self):
         self.assertEqual(self.client_for(self.admin).get("/contact").status_code, 404)
 

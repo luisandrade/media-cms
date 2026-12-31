@@ -7,31 +7,31 @@ urlpatterns = [
     re_path(r"^user/(?P<username>[\w@._-]*)$", views.view_user, name="get_user"),
     re_path(r"^user/(?P<username>[\w@._-]*)/$", views.view_user, name="get_user"),
     re_path(
-        r"^user/(?P<username>[\w@.]*)/media$",
+        r"^user/(?P<username>[\w@._-]*)/media$",
         views.view_user_media,
         name="get_user_media",
     ),
     re_path(
-        r"^user/(?P<username>[\w@.]*)/live$",
+        r"^user/(?P<username>[\w@._-]*)/live$",
         views.view_user_live,
         name="get_user_live",
     ),
     re_path(
-        r"^user/(?P<username>[\w@.]*)/recorded$",
+        r"^user/(?P<username>[\w@._-]*)/recorded$",
         views.view_user_recorded,
         name="get_user_recorded",
     ),
     re_path(
-        r"^user/(?P<username>[\w@.]*)/playlists$",
+        r"^user/(?P<username>[\w@._-]*)/playlists$",
         views.view_user_playlists,
         name="get_user_playlists",
     ),
     re_path(
-        r"^user/(?P<username>[\w@.]*)/about$",
+        r"^user/(?P<username>[\w@._-]*)/about$",
         views.view_user_about,
         name="get_user_about",
     ),
-    re_path(r"^user/(?P<username>[\w@.]*)/edit$", views.edit_user, name="edit_user"),
+    re_path(r"^user/(?P<username>[\w@._-]*)/edit$", views.edit_user, name="edit_user"),
     re_path(r"^channel/(?P<friendly_token>[\w]*)$", views.view_channel, name="view_channel"),
     re_path(
         r"^channel/(?P<friendly_token>[\w]*)/edit$",
