@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ApiUrlConsumer, LinksConsumer } from '../utils/contexts/';
+import { ApiUrlConsumer, LinksConsumer, MemberContext } from '../utils/contexts/';
 import { PageStore } from '../utils/stores/';
 import { MediaListRow } from '../components/MediaListRow';
 import { MediaMultiListWrapper } from '../components/MediaMultiListWrapper';
@@ -9,15 +9,21 @@ import { Page } from './Page';
 import { translateString } from '../utils/helpers/';
 
 const EmptyMedia: React.FC = ({}) => {
+  const canUpload = (MemberContext as any)._currentValue.can.addMedia;
+
   return (
     <LinksConsumer>
       {(links) => (
         <div className="empty-media">
           <div className="welcome-title">{translateString('Welcome to MediaCMS!')}</div>
-          <div className="start-uploading">{translateString('Start uploading media and sharing your work!')}</div>
-          <a href={links.user.addMedia} title={translateString('Upload media')} className="button-link">
-            <i className="material-icons" data-icon="video_call"></i>{translateString('UPLOAD MEDIA')}
-          </a>
+          {canUpload ? (
+            <>
+              <div className="start-uploading">{translateString('Start uploading media and sharing your work!')}</div>
+              <a href={links.user.addMedia} title={translateString('Upload media')} className="button-link">
+                <i className="material-icons" data-icon="video_call"></i>{translateString('UPLOAD MEDIA')}
+              </a>
+            </>
+          ) : null}
         </div>
       )}
     </LinksConsumer>

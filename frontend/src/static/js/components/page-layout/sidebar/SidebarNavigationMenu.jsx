@@ -168,22 +168,22 @@ export function SidebarNavigationMenu() {
           text: translateString("Upload"),
           className: 'nav-item-upload-media',
         });
+      }
 
-        if (userPages.media) {
-          items.push({
-            link: userPages.media,
-            icon: 'video_library',
-            text: translateString("My media"),
-            className: 'nav-item-my-media',
-          });
+      if (userPages.media) {
+        items.push({
+          link: userPages.media,
+          icon: 'video_library',
+          text: translateString("My media"),
+          className: 'nav-item-my-media',
+        });
 
-          items.push({
-            link: links.user.purchases,
-            icon: 'shopping_bag',
-            text: translateString('My purchases'),
-            className: 'nav-item-my-purchases',
-          });
-        }
+        items.push({
+          link: links.user.purchases,
+          icon: 'shopping_bag',
+          text: translateString('My purchases'),
+          className: 'nav-item-my-purchases',
+        });
       }
 
       if (userCan.saveMedia) {

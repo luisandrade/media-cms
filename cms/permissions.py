@@ -56,17 +56,16 @@ class IsUserOrEditor(permissions.BasePermission):
         return obj.user == request.user
 
 
+def user_has_upload_role(user):
+    """Quién puede subir contenido, sin considerar el espacio disponible"""
+    return bool(user.is_authenticated and is_mediacms_manager(user))
+
+
 def user_allowed_to_upload(request):
     """Any custom logic for whether a user is allowed
     to upload content lives here
     """
-    if request.user.is_anonymous:
-        return False
-    if not media_storage_has_capacity():
-        return False
-    if request.user.is_superuser:
-        return True
-    return is_mediacms_manager(request.user)
+    return user_has_upload_role(request.user) and media_storage_has_capacity()
 
 
 def user_allowed_to_comment(request):

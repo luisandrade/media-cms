@@ -13,17 +13,23 @@ import { Page } from './_Page';
 import '../components/profile-page/ProfilePage.scss';
 
 function EmptyChannelMedia(props) {
+  const canUpload = MemberContext._currentValue.can.addMedia;
+
   return (
     <LinksConsumer>
       {(links) => (
         <div className="empty-media empty-channel-media">
           <div className="welcome-title">Bienvenido {props.name}</div>
-          <div className="start-uploading">
-            Comienza a subir contenido y a compartir tu trabajo. El contenido que subas aparecerá aquí.
-          </div>
-          <a href={links.user.addMedia} title="Upload media" className="button-link">
-            <i className="material-icons" data-icon="video_call"></i>SUBIR MEDIO
-          </a>
+          {canUpload ? (
+            <>
+              <div className="start-uploading">
+                Comienza a subir contenido y a compartir tu trabajo. El contenido que subas aparecerá aquí.
+              </div>
+              <a href={links.user.addMedia} title="Subir medio" className="button-link">
+                <i className="material-icons" data-icon="video_call"></i>SUBIR MEDIO
+              </a>
+            </>
+          ) : null}
         </div>
       )}
     </LinksConsumer>
