@@ -55,6 +55,8 @@ function inferVideoSourceType(url) {
 
 export function VideoPlayerEmbed(props) {
   console.log("props player embed", props);
+  // La vista previa convive con el reproductor principal: necesita su propio id.
+  const playerId = props.isPreview ? 'content_video_preview' : 'content_video';
   const videoElemRef = useRef(null);
   const playerRef = useRef(null);
 
@@ -165,7 +167,7 @@ export function VideoPlayerEmbed(props) {
     const player = videojs(videoElemRef.current, {
       enabledTouchControls: true,
       controls: true,
-      autoplay: true,
+      autoplay: !props.isPreview,
       muted : false,
       liveui: false,
       poster: props.poster,
@@ -216,7 +218,7 @@ export function VideoPlayerEmbed(props) {
     if (props.adsTag?.url && window.google?.ima) {
       try {
         player.ima({
-          id: 'content_video_html5_api',
+          id: `${playerId}_html5_api`,
           adTagUrl: props.adsTag.url,
         });
       } catch (e) {
@@ -238,6 +240,11 @@ export function VideoPlayerEmbed(props) {
       videoDuration = player.duration();
 
       player.on('play', () => {
+        if (props.isPreview) {
+          document.querySelectorAll('video').forEach((video) => {
+            if (!player.el().contains(video)) video.pause();
+          });
+        }
         if (window._paq) {
           console.log("play");
           window._paq.push([
@@ -354,7 +361,7 @@ export function VideoPlayerEmbed(props) {
     <div className="video-player">
       <video
         ref={videoElemRef}
-        id="content_video"
+        id={playerId}
         className="video-js vjs-mediacms native-dimensions"
       ></video>
     </div>
@@ -374,6 +381,7 @@ VideoPlayerEmbed.propTypes = {
   errorMessage: PropTypes.string,
   cornerLayers: PropTypes.object,
   inEmbed: PropTypes.bool.isRequired,
+  isPreview: PropTypes.bool,
   sources: PropTypes.array.isRequired,
   info: PropTypes.object.isRequired,
   enableAutoplay: PropTypes.bool.isRequired,

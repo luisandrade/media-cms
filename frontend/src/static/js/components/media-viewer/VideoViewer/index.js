@@ -592,6 +592,8 @@ export default class VideoViewer extends React.PureComponent {
                         videoPlaybackSpeed={parseInt(this.browserCache.get('video-playback-speed'), 10)}
                         playback_url_token={this.props.data.playback_urls}
                         inEmbed={this.props.inEmbed}
+                        isPreview={this.props.isPreview}
+                        poster={this.videoPoster}
                         siteId={site.id}
                         siteUrl={site.url}
                         adsTag={this.props.data.ads_tag}
@@ -665,6 +667,7 @@ VideoViewer.defaultProps = {
 
 VideoViewer.propTypes = {
   inEmbed: PropTypes.bool,
+  isPreview: PropTypes.bool,
 };
 
 function findGetParameter(parameterName) {

@@ -1,15 +1,25 @@
 import React, { useRef, useState, useEffect, useContext } from 'react';
 import PropTypes from 'prop-types';
-import { LinksContext } from '../../utils/contexts/';
+import { LinksContext, SiteContext } from '../../utils/contexts/';
 import { PageStore, MediaPageStore } from '../../utils/stores/';
 import { PageActions, MediaPageActions } from '../../utils/actions/';
 import { CircleIconButton, MaterialIcon, NumericInputWithUnit } from '../_shared/';
 import VideoViewer from '../media-viewer/VideoViewer';
 
+// Direcciones firmadas de Wowza: solo vienen en el HTML de la página, no en la API.
+function pagePlaybackUrls() {
+  try {
+    return JSON.parse(document.getElementById('page-media')?.getAttribute('data-playback-urls') || '{}');
+  } catch (e) {
+    return {};
+  }
+}
+
 export function MediaShareEmbed(props) {
   const embedVideoDimensions = PageStore.get('config-options').embedded.video.dimensions;
 
   const links = useContext(LinksContext);
+  const site = useContext(SiteContext);
 
   const aspectRatioValueRef = useRef(null);
   const onRightRef = useRef(null);
@@ -135,7 +145,12 @@ export function MediaShareEmbed(props) {
       <div className="share-embed-inner">
         <div className="on-left">
           <div className="media-embed-wrap">
-            <VideoViewer data={MediaPageStore.get('media-data')} inEmbed={true} />
+            <VideoViewer
+              data={{ ...MediaPageStore.get('media-data'), playback_urls: pagePlaybackUrls() }}
+              siteUrl={site.url}
+              inEmbed={true}
+              isPreview={true}
+            />
           </div>
         </div>
 
