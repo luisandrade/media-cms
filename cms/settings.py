@@ -710,8 +710,12 @@ CRISPY_TEMPLATE_PACK = "bootstrap5"
 # keep the trailing slash
 DJANGO_ADMIN_URL = "admin/"
 
-# CSRF_COOKIE_SECURE = True
-# SESSION_COOKIE_SECURE = True
+# Portal detrás del proxy HTTPS (servicio "https" de docker-compose). El proxy fija
+# X-Forwarded-Proto; no activar si el contenedor web recibe visitas directas.
+if os.getenv("PORTAL_HTTPS", "false").lower() in ("1", "true", "yes", "on"):
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    CSRF_COOKIE_SECURE = True
+    SESSION_COOKIE_SECURE = True
 
 PYSUBS_COMMAND = "pysubs2"
 

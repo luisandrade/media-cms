@@ -18,7 +18,29 @@ class LoginRequiredMiddleware:
         if self._is_ignored_path(request.path):
             return self.get_response(request)
 
+        if self._is_open_video(request):
+            request.open_video = True
+            return self.get_response(request)
+
         return redirect_to_login(request.get_full_path(), settings.LOGIN_URL)
+
+    def _is_open_video(self, request) -> bool:
+        """Página, embed y datos de un video público o no listado"""
+        if request.method not in ("GET", "HEAD"):
+            return False
+        if request.path in ("/view", "/embed"):
+            token = request.GET.get("m", "").strip()
+        else:
+            match = re.fullmatch(r"/api/v1/media/([\w-]+)", request.path)
+            token = match.group(1) if match else ""
+        if not token:
+            return False
+
+        from files.media_access import media_is_open
+        from files.models import Media
+
+        media = Media.objects.filter(friendly_token=token).first()
+        return bool(media and media_is_open(media))
 
     def _is_ignored_path(self, path: str) -> bool:
         static_url = getattr(settings, "STATIC_URL", "") or ""

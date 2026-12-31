@@ -39,6 +39,7 @@ from users.models import User
 
 from .forms import EditSubtitleForm, MediaForm, SubtitleForm, AdsForm
 from .frontend_translations import translate_string
+from .media_access import media_is_open, user_can_view_media
 from .helpers import clean_query, get_alphanumeric_only, produce_ffmpeg_commands
 from .methods import (
     check_comment_for_mention,
@@ -121,7 +122,8 @@ def _subscription_required_context() -> dict:
 def portal_login_required(view_func):
     @wraps(view_func)
     def wrapped_view(request, *args, **kwargs):
-        if getattr(settings, "GLOBAL_LOGIN_REQUIRED", False):
+        # open_video: lo marca LoginRequiredMiddleware para videos públicos y no listados
+        if getattr(settings, "GLOBAL_LOGIN_REQUIRED", False) and not getattr(request, "open_video", False):
             return login_required(view_func)(request, *args, **kwargs)
         return view_func(request, *args, **kwargs)
 
@@ -496,7 +498,7 @@ def embed_media(request):
     playback_urls = {}
 
     balancer_debug = (
-        str(request.GET.get("balancer_debug", "")).strip().lower() in {"1", "true", "yes", "y", "on"}
+        (request.user.is_staff and str(request.GET.get("balancer_debug", "")).strip().lower() in {"1", "true", "yes", "y", "on"})
         or bool(getattr(settings, "CDN_BALANCER_DEBUG", False))
     )
 
@@ -521,8 +523,10 @@ def embed_media(request):
 
     stream_requires_payment = bool(getattr(settings, "VIDEO_STREAM_REQUIRES_PAYMENT", True))
 
+    if not user_can_view_media(request.user, media, request.GET.get("password")):
+        playback_urls = {}
     # ES STREAM
-    if media.stream:
+    elif media.stream:
         if stream_requires_payment and not _user_entitled_for_stream():
             playback_urls = {}
         else:
@@ -728,12 +732,13 @@ def view_media(request):
     import hashlib, base64
     from django.conf import settings
 
-    if _user_requires_active_subscription_for_media_access(request.user) and not _user_has_media_access(request.user):
-        return render(request, "cms/subscription_required.html", _subscription_required_context(), status=403)
-
     friendly_token = request.GET.get("m", "").strip()
     context = {}
     media = Media.objects.filter(friendly_token=friendly_token).first()
+
+    if not (media and media_is_open(media)) and not _user_has_media_access(request.user):
+        return render(request, "cms/subscription_required.html", _subscription_required_context(), status=403)
+
     if not media:
         context["media"] = None
         return render(request, "cms/media.html", context)
@@ -742,8 +747,10 @@ def view_media(request):
     user_or_session = get_user_or_session(request)
     save_user_action.delay(user_or_session, friendly_token=friendly_token, action="watch")
 
+    can_view = user_can_view_media(request.user, media, request.GET.get("password"))
     context["media"] = friendly_token
-    context["media_object"] = media
+    # El título y la descripción de un video privado tampoco se muestran
+    context["media_object"] = media if can_view else None
 
     context["CAN_DELETE_MEDIA"] = False
     context["CAN_EDIT_MEDIA"] = False
@@ -769,7 +776,7 @@ def view_media(request):
     playback_urls = {}
 
     balancer_debug = (
-        str(request.GET.get("balancer_debug", "")).strip().lower() in {"1", "true", "yes", "y", "on"}
+        (request.user.is_staff and str(request.GET.get("balancer_debug", "")).strip().lower() in {"1", "true", "yes", "y", "on"})
         or bool(getattr(settings, "CDN_BALANCER_DEBUG", False))
     )
 
@@ -794,7 +801,9 @@ def view_media(request):
 
     stream_requires_payment = bool(getattr(settings, "VIDEO_STREAM_REQUIRES_PAYMENT", True))
 
-    if media.stream:
+    if not can_view:
+        playback_urls = {}
+    elif media.stream:
         if stream_requires_payment and not _user_entitled_for_stream():
             playback_urls = {}
         else:
@@ -1084,7 +1093,7 @@ class MediaDetail(APIView):
     parser_classes = (MultiPartParser, FormParser, FileUploadParser)
 
     def get_permissions(self):
-        if getattr(settings, "GLOBAL_LOGIN_REQUIRED", False):
+        if getattr(settings, "GLOBAL_LOGIN_REQUIRED", False) and not getattr(self.request, "open_video", False):
             permission_classes = (permissions.IsAuthenticated, IsUserOrEditor)
         else:
             permission_classes = self.permission_classes
@@ -1124,7 +1133,11 @@ class MediaDetail(APIView):
     )
     def get(self, request, friendly_token, format=None):
         # Get media details
-        if _user_requires_active_subscription_for_media_access(request.user) and not _user_has_media_access(request.user):
+        password = request.GET.get("password")
+        media = self.get_object(friendly_token, password=password)
+        is_open = not isinstance(media, Response) and media_is_open(media)
+
+        if not is_open and not _user_has_media_access(request.user):
             data = {
                 "detail": "No tienes una suscripcion activa.",
                 "subscription_required": True,
@@ -1132,13 +1145,13 @@ class MediaDetail(APIView):
             }
             return Response(data, status=status.HTTP_403_FORBIDDEN)
 
-        password = request.GET.get("password")
-        media = self.get_object(friendly_token, password=password)
         if isinstance(media, Response):
             return media
 
         serializer = SingleMediaSerializer(media, context={"request": request})
-        if media.state == "private":
+        # Sin acceso al portal no se muestra el resto del catálogo
+        portal_closed = getattr(settings, "GLOBAL_LOGIN_REQUIRED", False) and not request.user.is_authenticated
+        if media.state == "private" or portal_closed or not _user_has_media_access(request.user):
             related_media = []
         else:
             related_media = show_related_media(media, request=request, limit=100)

@@ -5,6 +5,7 @@ nginx consulta `media_auth` (auth_request) antes de entregar cada archivo.
 import posixpath
 
 from django.conf import settings
+from django.db.models import Q
 from django.http import HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 
@@ -15,6 +16,32 @@ from .models import Encoding, Media, Subtitle
 PUBLIC_PREFIXES = ("userlogos/",)
 # Imágenes de los listados: cualquier persona que pueda entrar al portal
 PORTAL_PREFIXES = ("original/thumbnails/", "original/categories/", "original/wowza/posters/")
+
+
+# Campos con las imágenes de un video
+IMAGE_FIELDS = ("thumbnail", "poster", "uploaded_thumbnail", "uploaded_poster", "sprites")
+
+
+def media_is_open(media):
+    """Videos públicos y no listados: se ven e insertan en otros sitios sin iniciar sesión.
+
+    Las señales en vivo y el resto de los archivos mantienen sus propias reglas.
+    """
+    return media.state != "private" and media.media_type == "video" and not media.stream
+
+
+def user_can_view_media(user, media, password=None):
+    """Quién puede recibir la dirección de reproducción de un video"""
+    if media.state != "private" or media.user == user or is_mediacms_editor(user):
+        return True
+    return bool(password and media.password and password == media.password)
+
+
+def _image_of_open_media(path):
+    query = Q()
+    for field in IMAGE_FIELDS:
+        query |= Q(**{field: path})
+    return any(media_is_open(media) for media in Media.objects.filter(query))
 
 
 def _media_for_path(path):
@@ -35,7 +62,9 @@ def user_can_access_media_path(user, path):
     if path.startswith(PUBLIC_PREFIXES):
         return True
     if not user.is_authenticated and getattr(settings, "GLOBAL_LOGIN_REQUIRED", False):
-        return False
+        if path.startswith("original/subtitles/"):
+            return any(media_is_open(media) for media in _media_for_path(path))
+        return path.startswith("original/thumbnails/") and _image_of_open_media(path)
     if path.startswith(PORTAL_PREFIXES) or is_mediacms_editor(user):
         return True
 

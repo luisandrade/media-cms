@@ -9,6 +9,7 @@ services:
       - ./:/home/mediacms.io/mediacms/
     environment:
       FRONTEND_HOST: ${FRONTEND_HOST:-}
+      PORTAL_HTTPS: ${PORTAL_HTTPS:-false}
       ENABLE_UWSGI: 'no'
       ENABLE_NGINX: 'no'
       ENABLE_CELERY_SHORT: 'no'
@@ -34,12 +35,14 @@ services:
     deploy:
       replicas: 1
     ports:
-      - "80:80"
+      # Con HTTPS, solo el proxy recibe visitas: WEB_BIND=127.0.0.1:8080
+      - "${WEB_BIND:-80}:80"
     volumes:
       - ./:/home/mediacms.io/mediacms/
     environment:
       # Dirección pública del portal, para los enlaces de correos y RSS (definir en .env)
       FRONTEND_HOST: ${FRONTEND_HOST:-}
+      PORTAL_HTTPS: ${PORTAL_HTTPS:-false}
       ENABLE_CELERY_BEAT: 'no'
       ENABLE_CELERY_SHORT: 'no'
       ENABLE_CELERY_LONG: 'no'
@@ -58,6 +61,21 @@ services:
       migrations:
         condition: service_completed_successfully
 
+  # HTTPS: obtiene y renueva solo el certificado. Se activa en .env con
+  # COMPOSE_PROFILES=https, PORTAL_DOMAIN, PORTAL_HTTPS=true, WEB_BIND y FRONTEND_HOST
+  https:
+    image: caddy:2-alpine
+    profiles: ["https"]
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      PORTAL_DOMAIN: ${PORTAL_DOMAIN:-localhost}
+    volumes:
+      - ./deploy/docker/caddy:/etc/caddy:ro
+      - ../caddy_data:/data
+
   celery_beat:
     build:
       context: .
@@ -68,6 +86,7 @@ services:
       - ./:/home/mediacms.io/mediacms/
     environment:
       FRONTEND_HOST: ${FRONTEND_HOST:-}
+      PORTAL_HTTPS: ${PORTAL_HTTPS:-false}
       ENABLE_UWSGI: 'no'
       ENABLE_NGINX: 'no'
       ENABLE_CELERY_SHORT: 'no'
@@ -89,6 +108,7 @@ services:
       - ./:/home/mediacms.io/mediacms/
     environment:
       FRONTEND_HOST: ${FRONTEND_HOST:-}
+      PORTAL_HTTPS: ${PORTAL_HTTPS:-false}
       ENABLE_UWSGI: 'no'
       ENABLE_NGINX: 'no'
       ENABLE_CELERY_BEAT: 'no'
