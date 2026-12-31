@@ -62,7 +62,7 @@ services:
         condition: service_completed_successfully
 
   # HTTPS: obtiene y renueva solo el certificado. Se activa en .env con
-  # COMPOSE_PROFILES=https, PORTAL_DOMAIN, PORTAL_HTTPS=true, WEB_BIND y FRONTEND_HOST
+  # COMPOSE_PROFILES=https, PORTAL_DOMAIN, PORTAL_IP, PORTAL_HTTPS=true, WEB_BIND y FRONTEND_HOST
   https:
     image: caddy:2-alpine
     profiles: ["https"]
@@ -72,6 +72,7 @@ services:
       - "443:443"
     environment:
       PORTAL_DOMAIN: ${PORTAL_DOMAIN:-localhost}
+      PORTAL_IP: ${PORTAL_IP:-127.0.0.1}
     volumes:
       - ./deploy/docker/caddy:/etc/caddy:ro
       - ../caddy_data:/data

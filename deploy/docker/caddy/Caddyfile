@@ -1,17 +1,23 @@
-# Proxy HTTPS del portal. PORTAL_DOMAIN puede ser un dominio o la IP pública.
+# Proxy HTTPS del portal.
+# PORTAL_DOMAIN: dominio del portal. PORTAL_IP: IP pública, que redirige al dominio.
 {
 	# Los navegadores no envían nombre cuando se entra por IP
-	default_sni {$PORTAL_DOMAIN}
+	default_sni {$PORTAL_IP}
 }
 
 {$PORTAL_DOMAIN} {
+	reverse_proxy web:80 {
+		header_up X-Real-IP {remote_host}
+	}
+}
+
+# Mantiene vivos los enlaces y códigos para insertar que se entregaron con la IP
+{$PORTAL_IP} {
 	tls {
 		issuer acme {
 			# Let's Encrypt solo emite certificados para una IP con este perfil (6 días, se renueva solo)
 			profile shortlived
 		}
 	}
-	reverse_proxy web:80 {
-		header_up X-Real-IP {remote_host}
-	}
+	redir https://{$PORTAL_DOMAIN}{uri} 308
 }
